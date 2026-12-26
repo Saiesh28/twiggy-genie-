@@ -1,0 +1,14 @@
+{
+  "source": "https://developers.openai.com/api/docs/pricing",
+  "retrieved_on": "2026-12-26",
+  "currency": "USD",
+  "rates_per_1m_tokens": {
+    "gpt-4.1-mini": {
+      "standard_input": 0.4,
+      "cached_input": 0.1,
+      "output": 1.6,
+      "context_rate": "short"
+    }
+  },
+  "notes": "Standard API text-token rates per 1M tokens. Update this file from the pricing page before evaluations if the model, processing tier, region, context band, or rates change. Cached input tokens are priced separately and included within input_tokens."
+}
