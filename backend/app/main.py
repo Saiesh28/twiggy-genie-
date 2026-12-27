@@ -33,6 +33,19 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+from fastapi.middleware.cors import CORSMiddleware
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "https://twiggy-genie-lime-kappa.vercel.app/"
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 origins = [origin.strip() for origin in settings.frontend_url.split(",") if origin.strip()]
 if origins:
     app.add_middleware(
