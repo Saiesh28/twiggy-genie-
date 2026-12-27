@@ -14,6 +14,7 @@ from app.api.orders import router as orders_router
 from app.api.restaurants import router as restaurants_router
 from app.mcp.server import mcp_http_app, mcp_server
 from app.core.config import get_settings
+from fastapi.middleware.cors import CORSMiddleware
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -33,13 +34,13 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-from fastapi.middleware.cors import CORSMiddleware
+
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "http://localhost:5173",
-        "https://twiggy-genie-lime-kappa.vercel.app/"
+        "https://twiggy-genie-lime-kappa.vercel.app"
     ],
     allow_credentials=True,
     allow_methods=["*"],
