@@ -14,6 +14,16 @@ INDIAN_SWEET_DISH_TERMS = (
     "laddu", "ladoo", "laddoo", "halwa", "barfi", "burfi", "peda", "mishti",
 )
 GENERAL_DESSERT_DISH_TERMS = (*INDIAN_SWEET_DISH_TERMS, "brownie", "cake", "pastry", "ice cream", "kulfi")
+SEARCH_NO_MATCH_NOTICE = (
+    "No matching open restaurants with a safety-verified available dish were returned. "
+    "This does not prove there are no open restaurants; dishes without verified dietary "
+    "and allergen information are excluded."
+)
+MENU_NO_ELIGIBLE_DISHES_NOTICE = (
+    "This restaurant is in the catalogue, but no available dishes passed the current "
+    "dietary and allergen safety checks. Do not infer that no dishes exist or recommend "
+    "unverified dishes."
+)
 
 
 def _identifier_query(query: Any, value: str) -> Any:
@@ -94,6 +104,7 @@ def search_restaurants(
     max_eta_minutes: int | None = None,
     limit: int = 50,
     offset: int = 0,
+    unverified_candidates: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     db = get_supabase()
     restaurants = _rows(db.table("restaurants").select(
@@ -123,19 +134,54 @@ def search_restaurants(
         matches: list[dict[str, Any]] = []
         etas: list[int] = []
         for dish in dishes_by_restaurant.get(str(restaurant["id"]), []):
-            if not is_dish_compatible(dish, profile):
-                continue
             price = float(dish["price"])
             if min_price is not None and price < min_price:
                 continue
             if max_price is not None and price > max_price:
                 continue
-            if query_text and not _matches_search_query(
+            matches_query = not query_text or _matches_search_query(
                 query_text,
                 dish_name=str(dish.get("name") or ""),
                 restaurant_name=str(restaurant.get("name") or ""),
                 cuisine=str(restaurant.get("cuisine") or ""),
-            ):
+            )
+            if not matches_query:
+                continue
+            safety_errors = validate_dish(dish, profile)
+            if safety_errors:
+                unverified_codes = {
+                    "DISH_DIET_UNKNOWN",
+                    "DISH_DIET_UNVERIFIED",
+                    "JAIN_STATUS_UNVERIFIED",
+                    "ALLERGEN_INFO_UNVERIFIED",
+                    "ALLERGEN_INFO_INCOMPLETE",
+                }
+                if (
+                    unverified_candidates is not None
+                    and len(unverified_candidates) < 5
+                    and all(error.code in unverified_codes for error in safety_errors)
+                ):
+                    candidate_eta, _ = _eta_for(restaurant, dish, profile)
+                    if max_eta_minutes is not None and candidate_eta > max_eta_minutes:
+                        continue
+                    unverified_fields = sorted({
+                        "dietary classification"
+                        if error.field == "diet_type"
+                        else "Jain suitability"
+                        if error.field == "jain_friendly"
+                        else "allergen information"
+                        for error in safety_errors
+                    })
+                    unverified_candidates.append({
+                        "id": dish.get("external_id") or str(dish["id"]),
+                        "name": dish["name"],
+                        "restaurant_id": restaurant.get("external_id") or str(restaurant["id"]),
+                        "restaurant_name": restaurant["name"],
+                        "city": restaurant["city"],
+                        "cuisine": restaurant["cuisine"],
+                        "catalog_is_open": True,
+                        "unverified_fields": unverified_fields,
+                    })
                 continue
             eta, distance = _eta_for(restaurant, dish, profile)
             if max_eta_minutes is not None and eta > max_eta_minutes:
@@ -171,12 +217,20 @@ def search_restaurants(
 
 def get_menu(restaurant_id: str, profile: dict[str, Any]) -> dict[str, Any]:
     db = get_supabase()
-    restaurant_query = db.table("restaurants").select(
-        "id,external_id,name,city,cuisine,latitude,longitude,rating,is_open,price_band"
-    )
+    restaurant_fields = "id,external_id,name,city,cuisine,latitude,longitude,rating,is_open,price_band"
+    restaurant_query = db.table("restaurants").select(restaurant_fields)
     restaurant = _rows(_identifier_query(restaurant_query, restaurant_id).limit(1).execute())
     if not restaurant:
-        raise HTTPException(status_code=404, detail="Restaurant not found")
+        restaurant = _rows(
+            db.table("restaurants").select(restaurant_fields).eq("name", restaurant_id).limit(2).execute()
+        )
+        if len(restaurant) > 1:
+            raise HTTPException(
+                status_code=422,
+                detail="That restaurant name is ambiguous. Search for it and use its restaurant ID.",
+            )
+        if not restaurant:
+            raise HTTPException(status_code=404, detail="Restaurant not found")
     restaurant_row = restaurant[0]
     enforce_safety(validate_restaurant(restaurant_row))
     dishes = _rows(
@@ -214,6 +268,7 @@ def get_menu(restaurant_id: str, profile: dict[str, Any]) -> dict[str, Any]:
             "rating": restaurant_row.get("rating"),
         },
         "items": menu,
+        "notice": MENU_NO_ELIGIBLE_DISHES_NOTICE if not menu else None,
     }
 
 

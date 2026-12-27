@@ -8,9 +8,12 @@ from backend.app.schemas.commerce import OrderPreviewInput, OrderPlacementInput
 from backend.app.services import cart_service
 from backend.app.services.restaurant_service import get_restaurant_by_uuid
 from backend.app.services.safety_service import (
+    OVERRIDABLE_UNVERIFIED_ALLERGEN_CODES,
+    SafetyError,
     enforce_safety,
     requires_renewed_confirmation,
     validate_order,
+    validate_dish,
 )
 
 CONFIRMATION_TTL_SECONDS = 300
@@ -21,6 +24,39 @@ def _rows(response: Any) -> list[dict[str, Any]]:
     if isinstance(data, dict):
         return [data]
     return data
+
+
+def _order_safety(
+    profile: dict[str, Any],
+    restaurant: dict[str, Any],
+    items: list[dict[str, Any]],
+    total: Any,
+) -> tuple[list[SafetyError], list[dict[str, Any]]]:
+    errors = validate_order(profile, restaurant, items, total)
+    acknowledged_ids: set[str] = set()
+    warning_items: list[dict[str, Any]] = []
+    for item in items:
+        dish = item.get("dish")
+        if not isinstance(dish, dict) or item.get("unverified_allergen_acknowledged") is not True:
+            continue
+        dish_errors = validate_dish(dish, profile)
+        if not any(error.code in OVERRIDABLE_UNVERIFIED_ALLERGEN_CODES for error in dish_errors):
+            continue
+        dish_id = str(dish.get("external_id") or dish.get("id"))
+        acknowledged_ids.add(dish_id)
+        warning_items.append({
+            "dish_id": dish_id,
+            "name": str(dish.get("name") or "Dish"),
+            "quantity": int(item.get("quantity") or 1),
+        })
+    remaining_errors = [
+        error for error in errors
+        if not (
+            error.code in OVERRIDABLE_UNVERIFIED_ALLERGEN_CODES
+            and error.dish_id in acknowledged_ids
+        )
+    ]
+    return remaining_errors, warning_items
 
 
 def _insert_confirmation(
@@ -57,7 +93,8 @@ def preview_order(user_id: str, profile: dict[str, Any], request: OrderPreviewIn
             "code": "CART_ITEM_UNAVAILABLE",
             "message": "One or more cart dishes are no longer available.",
         })
-    enforce_safety(validate_order(profile, restaurant, items, cart["total"]))
+    safety_errors, unverified_allergen_items = _order_safety(profile, restaurant, items, cart["total"])
+    enforce_safety(safety_errors)
 
     address = request.delivery_address or profile.get("delivery_address") or {"city": profile.get("city") or restaurant["city"]}
     if not address or not isinstance(address, dict):
@@ -75,6 +112,14 @@ def preview_order(user_id: str, profile: dict[str, Any], request: OrderPreviewIn
         "delivery_address": address,
         "subtotal": cart["subtotal"],
         "total": cart["total"],
+        "unverified_allergen_dish_ids": sorted(
+            str(item["dish"]["id"])
+            for item in items
+            if any(
+                warning["dish_id"] == str(item["dish"].get("external_id") or item["dish"]["id"])
+                for warning in unverified_allergen_items
+            )
+        ),
         "items": cart["items"],
         "restaurant_id": str(cart_row["restaurant_id"]),
     }
@@ -96,6 +141,7 @@ def preview_order(user_id: str, profile: dict[str, Any], request: OrderPreviewIn
         "budget": profile.get("budget"),
         "within_budget": cart["within_budget"],
         "approval_required": requires_renewed_confirmation(cart["total"]),
+        "unverified_allergen_items": unverified_allergen_items,
     }
 
 
@@ -125,7 +171,16 @@ def place_order(user_id: str, profile: dict[str, Any], request: OrderPlacementIn
             "code": "CART_ITEM_UNAVAILABLE",
             "message": "One or more cart dishes are no longer available.",
         })
-    enforce_safety(validate_order(profile, restaurant, items, cart["total"]))
+    safety_errors, unverified_allergen_items = _order_safety(profile, restaurant, items, cart["total"])
+    if unverified_allergen_items and not request.allow_unverified_allergens:
+        raise HTTPException(status_code=422, detail={
+            "code": "UNVERIFIED_ALLERGENS_CONFIRMATION_REQUIRED",
+            "message": "The order includes items with unverified allergen information. Explicitly acknowledge the warning before placing it.",
+            "items": unverified_allergen_items,
+        })
+    if request.allow_unverified_allergens and not unverified_allergen_items:
+        raise HTTPException(status_code=422, detail="No unverified allergen information requires acknowledgement")
+    enforce_safety(safety_errors)
 
     second_id = request.second_confirmation_id
     renewed_confirmation_required = requires_renewed_confirmation(cart["total"])
@@ -182,6 +237,7 @@ def place_order(user_id: str, profile: dict[str, Any], request: OrderPlacementIn
             "p_second_confirmation_id": second_id,
             "p_delivery_address": address,
             "p_delivery_fee": 0,
+            "p_allow_unverified_allergens": request.allow_unverified_allergens,
         }).execute()
     except Exception as exc:
         if getattr(exc, "code", None) in {"P0001", "P0002", "22023", "23514"}:

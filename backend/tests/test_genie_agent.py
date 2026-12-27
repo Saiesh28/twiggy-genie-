@@ -202,6 +202,61 @@ async def test_asks_for_one_clarification_without_mutating_cart() -> None:
 
 
 @pytest.mark.asyncio
+async def test_unverified_allergen_search_requires_yes_before_cart_add() -> None:
+    result = {
+        "ok": True,
+        "data": {
+            "items": [],
+            "count": 0,
+            "notice": "No matching safety-verified dishes were found.",
+            "unverified_candidates": [{
+                "id": "D0005",
+                "name": "Idli Sambar",
+                "restaurant_id": "R001",
+                "restaurant_name": "Chaat Hub 1",
+                "city": "Bengaluru",
+                "cuisine": "South Indian",
+                "catalog_is_open": True,
+                "unverified_fields": ["allergen information"],
+            }],
+        },
+    }
+    factory = FakeMCPFactory({
+        "search_restaurants": [result],
+        "add_to_cart": [{"ok": True, "data": {"cart_id": "cart-1", "items": []}}],
+    })
+    call = {"status": "completed", "output": [function_call("search_restaurants", {"query": "idli sambar"})]}
+    agent, openai, _ = make_agent([call], mcp_factory=factory)
+
+    response = await agent.chat(
+        user_id="user-1",
+        access_token="token",
+        profile=PROFILE,
+        request=GenieChatRequest(message="I like Idli Sambar"),
+    )
+
+    assert "Idli Sambar" in response.message
+    assert "Chaat Hub 1" in response.message
+    assert "may contain allergens" in response.message
+    assert "Would you like me to add this exact dish" in response.message
+    assert len(openai.responses.requests) == 1
+
+    consented = await agent.chat(
+        user_id="user-1",
+        access_token="token",
+        profile=PROFILE,
+        request=GenieChatRequest(conversation_id=response.conversation_id, message="yes"),
+    )
+
+    assert "flagged as unverified" in consented.message
+    assert factory.calls[-1] == (
+        "add_to_cart",
+        {"dish_id": "D0005", "quantity": 1, "mode": "add", "allow_unverified_allergens": True},
+    )
+    assert len(openai.responses.requests) == 1
+
+
+@pytest.mark.asyncio
 async def test_complete_preview_precedes_explicit_order_approval() -> None:
     preview = {
         "confirmation_id": "preview-123",
@@ -246,8 +301,66 @@ async def test_complete_preview_precedes_explicit_order_approval() -> None:
 
     assert placed.message == "Your order was placed successfully (order order-123)."
     assert [name for name, _ in factory.calls][-1] == "place_order"
-    assert factory.calls[-1][1] == {"confirmation_id": "preview-123"}
+    assert factory.calls[-1][1] == {
+        "confirmation_id": "preview-123",
+        "allow_unverified_allergens": False,
+    }
     assert len(openai.responses.requests) == 2
+
+
+@pytest.mark.asyncio
+async def test_unverified_allergen_order_needs_preview_acknowledgement() -> None:
+    preview = {
+        "confirmation_id": "preview-unverified",
+        "expires_at": "2099-12-26T12:00:00+00:00",
+        "restaurant": {"name": "Kitchen"},
+        "items": [{"dish_id": "D0005", "name": "Idli Sambar", "quantity": 1, "unit_price": 100, "line_total": 100}],
+        "unverified_allergen_items": [{"dish_id": "D0005", "name": "Idli Sambar", "quantity": 1}],
+        "subtotal": 100,
+        "delivery_fee": 0,
+        "total": 100,
+        "delivery_address": {"city": "Bengaluru"},
+        "approval_required": False,
+    }
+    factory = FakeMCPFactory({
+        "preview_order": [{"ok": True, "data": preview}],
+        "place_order": [{"ok": True, "data": {"placed": True, "order_id": "order-unverified"}}],
+    })
+    agent, _, _ = make_agent(call_response("preview_order", {}, "Review your cart."), mcp_factory=factory)
+    preview_response = await agent.chat(
+        user_id="user-1", access_token="token", profile=PROFILE,
+        request=GenieChatRequest(message="Preview my cart"),
+    )
+
+    rejected = await agent.chat(
+        user_id="user-1", access_token="token", profile=PROFILE,
+        request=GenieChatRequest(
+            conversation_id=preview_response.conversation_id,
+            message="Confirm",
+            confirmation=ExplicitOrderApproval(
+                approved=True,
+                preview_confirmation_id="preview-unverified",
+            ),
+        ),
+    )
+    assert rejected.error is not None
+    assert rejected.error.code == "UNVERIFIED_ALLERGENS_CONFIRMATION_REQUIRED"
+    assert not any(name == "place_order" for name, _ in factory.calls)
+
+    placed = await agent.chat(
+        user_id="user-1", access_token="token", profile=PROFILE,
+        request=GenieChatRequest(
+            conversation_id=preview_response.conversation_id,
+            message="Confirm with the warning acknowledged",
+            confirmation=ExplicitOrderApproval(
+                approved=True,
+                preview_confirmation_id="preview-unverified",
+                allow_unverified_allergens=True,
+            ),
+        ),
+    )
+    assert placed.message.endswith("order-unverified).")
+    assert factory.calls[-1][1]["allow_unverified_allergens"] is True
 
 
 @pytest.mark.asyncio
@@ -345,7 +458,11 @@ async def test_orders_over_two_thousand_require_a_second_out_of_band_approval() 
     assert final.message.endswith("order-high).")
     assert factory.calls[-1] == (
         "place_order",
-        {"confirmation_id": "preview-high", "second_confirmation_id": "second-456"},
+        {
+            "confirmation_id": "preview-high",
+            "second_confirmation_id": "second-456",
+            "allow_unverified_allergens": False,
+        },
     )
 
 

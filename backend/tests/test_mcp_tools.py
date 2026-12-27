@@ -54,6 +54,7 @@ async def test_search_restaurants_calls_service_with_verified_profile(tools: Com
     monkeypatch.setattr(tool_module.restaurant_service, "search_restaurants", search)
     output = await tools.search_restaurants(city="Pune", diet="jain", max_price=250)
     assert output.ok and output.data is not None and output.data.count == 0
+    assert output.data.notice == tool_module.restaurant_service.SEARCH_NO_MATCH_NOTICE
     assert observed["profile"]["allergens"] == ["peanut"]
     assert observed["profile"]["diet"] == "jain"
     assert observed["filters"]["city"] == "Pune"
@@ -110,11 +111,12 @@ async def test_add_to_cart_calls_owner_scoped_service(tools: CommerceTools, monk
         return {"cart_id": None, "restaurant": None, "items": [], "subtotal": 0, "total": 0}
 
     monkeypatch.setattr(tool_module.cart_service, "mutate_cart", mutate)
-    output = await tools.add_to_cart("D0001", quantity=2)
+    output = await tools.add_to_cart("D0001", quantity=2, allow_unverified_allergens=True)
     assert output.ok
     assert observed["user_id"] == str(USER_ID)
     assert observed["mutation"].dish_id == "D0001"
     assert observed["mutation"].quantity == 2
+    assert observed["mutation"].allow_unverified_allergens is True
 
 
 @pytest.mark.asyncio
@@ -159,11 +161,12 @@ async def test_place_order_requires_and_forwards_confirmation(tools: CommerceToo
         return {"placed": False, "code": "SECOND_CONFIRMATION_REQUIRED", "second_confirmation_id": "second", "total": 2200}
 
     monkeypatch.setattr(tool_module.order_service, "place_order", place)
-    output = await tools.place_order("first", "second")
+    output = await tools.place_order("first", "second", allow_unverified_allergens=True)
     assert output.ok and output.data is not None and not output.data.placed
     assert observed["user_id"] == str(USER_ID)
     assert observed["request"].confirmation_id == "first"
     assert observed["request"].second_confirmation_id == "second"
+    assert observed["request"].allow_unverified_allergens is True
 
 
 @pytest.mark.asyncio

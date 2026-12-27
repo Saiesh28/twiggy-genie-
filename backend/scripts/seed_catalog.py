@@ -1,3 +1,4 @@
+import csv
 import json
 import sys
 from pathlib import Path
@@ -22,6 +23,32 @@ def _read_json(filename: str) -> list[dict[str, Any]]:
     return values
 
 
+def _read_dish_safety_csv() -> dict[str, dict[str, Any]]:
+    with (DATA_DIR / "dishes.csv").open("r", encoding="utf-8-sig", newline="") as source:
+        rows = list(csv.DictReader(source))
+    values = {str(row.get("id", "")).strip(): row for row in rows}
+    if "" in values or len(values) != len(rows):
+        raise ValueError("dishes.csv contains a missing or duplicate dish ID")
+    return values
+
+
+def _parse_optional_bool(value: object) -> bool | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    normalized = value.strip().casefold()
+    if normalized in {"true", "1", "yes"}:
+        return True
+    if normalized in {"false", "0", "no"}:
+        return False
+    raise ValueError(f"Invalid boolean value in dishes.csv: {value!r}")
+
+
+def _parse_csv_allergens(value: object) -> list[str]:
+    if not isinstance(value, str):
+        return []
+    return [item.strip().lower() for item in value.split(";") if item.strip()]
+
+
 def _chunks(values: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
     return [values[index:index + BATCH_SIZE] for index in range(0, len(values), BATCH_SIZE)]
 
@@ -30,6 +57,10 @@ def seed_catalog() -> tuple[int, int]:
     db = get_supabase()
     source_restaurants = _read_json("restaurants.json")
     source_dishes = _read_json("dishes.json")
+    csv_safety = _read_dish_safety_csv()
+    json_ids = {str(row.get("id", "")) for row in source_dishes}
+    if json_ids != csv_safety.keys():
+        raise ValueError("dishes.csv and dishes.json must contain the same dish IDs")
 
     restaurants = [
         {
@@ -61,20 +92,41 @@ def seed_catalog() -> tuple[int, int]:
 
     dishes = []
     for row in source_dishes:
-        diet_type = DIET_MAP.get(str(row.get("veg_type", "")).lower())
+        source_safety = csv_safety[str(row["id"])]
+        raw_diet_type = str(source_safety.get("veg_type", "")).strip().lower()
+        diet_type = DIET_MAP.get(raw_diet_type)
         if diet_type is None:
             raise ValueError(f"Unsupported veg_type in dish {row.get('id')!r}")
+        jain_friendly = _parse_optional_bool(source_safety.get("jain_friendly"))
+        allergens = _parse_csv_allergens(source_safety.get("allergens"))
+        diet_verified = (
+            _parse_optional_bool(source_safety.get("diet_type_verified"))
+            if "diet_type_verified" in source_safety
+            else bool(raw_diet_type)
+        )
+        jain_verified = (
+            _parse_optional_bool(source_safety.get("jain_friendly_verified"))
+            if "jain_friendly_verified" in source_safety
+            else jain_friendly is not None
+        )
+        allergen_info_verified = (
+            _parse_optional_bool(source_safety.get("allergen_info_verified"))
+            if "allergen_info_verified" in source_safety
+            else bool(allergens)
+        )
         dishes.append({
             "external_id": row["id"],
             "restaurant_id": restaurant_ids[row["restaurant_id"]],
             "name": row["name"],
             "diet_type": diet_type,
-            "diet_type_verified": row.get("diet_type_verified") is True,
-            "jain_friendly": bool(row.get("jain_friendly", False)),
-            "jain_friendly_verified": row.get("jain_friendly_verified") is True,
+            # The requested project policy treats present source labels as verified;
+            # a blank allergen cell remains unverified rather than meaning "allergen-free".
+            "diet_type_verified": diet_verified is True,
+            "jain_friendly": jain_friendly is True,
+            "jain_friendly_verified": jain_verified is True,
             "spice_level": row.get("spice_level"),
-            "allergens": row.get("allergens") or [],
-            "allergen_info_verified": row.get("allergen_info_verified") is True,
+            "allergens": allergens,
+            "allergen_info_verified": allergen_info_verified is True,
             "price": row["price"],
             "prep_minutes": row.get("prep_minutes"),
             "rating": row.get("rating"),

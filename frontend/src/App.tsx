@@ -38,7 +38,12 @@ import './App.css'
 
 type MessageRole = 'user' | 'assistant'
 interface ChatMessage { id: string; role: MessageRole; text: string; traces: ToolTrace[]; streaming?: boolean }
-interface ActivePreview { data: OrderPreview; source: 'genie' | 'checkout'; approval: PendingApproval | null }
+interface ActivePreview {
+  data: OrderPreview
+  source: 'genie' | 'checkout'
+  approval: PendingApproval | null
+  allowUnverifiedAllergens: boolean
+}
 
 const emptyCart: Cart = { cart_id: null, restaurant: null, items: [], subtotal: 0, total: 0, eta_minutes: null, budget: null, within_budget: null }
 
@@ -187,7 +192,11 @@ function App() {
 
   if (!session?.access_token) return <AuthScreen onAuthenticated={acceptSession} />
 
-  async function sendMessage(text: string, approval?: PendingApproval | null) {
+  async function sendMessage(
+    text: string,
+    approval?: PendingApproval | null,
+    allowUnverifiedAllergens = false,
+  ) {
     const cleanText = text.trim()
     if ((!cleanText && !approval) || chatBusy) return
     chatAbort.current?.abort()
@@ -202,6 +211,7 @@ function App() {
       approved: true as const,
       preview_confirmation_id: approval.preview_confirmation_id,
       ...(approval.second_confirmation_id ? { second_confirmation_id: approval.second_confirmation_id } : {}),
+      allow_unverified_allergens: allowUnverifiedAllergens,
     } : undefined
 
     try {
@@ -219,7 +229,12 @@ function App() {
           const serverPreview = asPreview(result.cart_preview)
           const createdPreview = result.tool_traces.some((trace) => trace.name === 'preview_order' && trace.ok)
           if (serverPreview) {
-            setActivePreview((current) => ({ data: serverPreview, source: createdPreview ? 'genie' : current?.source || 'genie', approval: result.pending_approval }))
+            setActivePreview((current) => ({
+              data: serverPreview,
+              source: createdPreview ? 'genie' : current?.source || 'genie',
+              approval: result.pending_approval,
+              allowUnverifiedAllergens: false,
+            }))
           } else if (approval && result.pending_approval) {
             setActivePreview((current) => current ? { ...current, approval: result.pending_approval } : current)
           }
@@ -301,7 +316,7 @@ function App() {
         requires_renewed_confirmation: result.approval_required,
         total: result.total,
         expires_at: result.expires_at,
-      } })
+      }, allowUnverifiedAllergens: false })
       showToast('Your itemized preview is ready.')
     } catch (error) { showToast(getErrorMessage(error)) }
     finally { setPageBusy(false) }
@@ -310,12 +325,20 @@ function App() {
   async function confirmOrder() {
     if (!activePreview || pageBusy) return
     if (activePreview.source === 'genie' && activePreview.approval) {
-      await sendMessage('Confirm this exact order preview', activePreview.approval)
+      await sendMessage(
+        'Confirm this exact order preview',
+        activePreview.approval,
+        activePreview.allowUnverifiedAllergens,
+      )
       return
     }
     setPageBusy(true)
     try {
-      const result = await placeOrder(activePreview.data.confirmation_id, activePreview.approval?.second_confirmation_id || undefined)
+      const result = await placeOrder(
+        activePreview.data.confirmation_id,
+        activePreview.approval?.second_confirmation_id || undefined,
+        activePreview.allowUnverifiedAllergens,
+      )
       if (result.placed === true) {
         setActivePreview(null)
         setView('orders')
@@ -343,12 +366,20 @@ function App() {
 
   async function cancelSelectedOrder() {
     if (!selectedOrder) return
+    const orderId = selectedOrder.id
     setPageBusy(true)
     try {
-      await api.post(`/api/orders/${encodeURIComponent(selectedOrder.id)}/cancel`)
-      const updated = await refreshOrders()
-      setSelectedOrder(updated.find((order) => order.id === selectedOrder.id) || selectedOrder)
-      showToast('Cancellation request completed.')
+      const response = await api.post<{ id: string; status: OrderSummary['status'] }>(
+        `/api/orders/${encodeURIComponent(orderId)}/cancel`,
+      )
+      setOrders((current) => current.map((order) =>
+        order.id === orderId ? { ...order, ...response.data } : order,
+      ))
+      setSelectedOrder((current) => current?.id === orderId
+        ? { ...current, ...response.data }
+        : current,
+      )
+      showToast('Order cancelled successfully.')
     } catch (error) { showToast(getErrorMessage(error)) }
     finally { setPageBusy(false) }
   }
@@ -410,7 +441,7 @@ function App() {
             {view === 'orders' && <OrdersView orders={orders} selectedOrder={selectedOrder} trackingEvents={trackingEvents} trackingOrderId={trackingOrderId} onSelect={selectOrder} onCancel={() => void cancelSelectedOrder()} busy={pageBusy} />}
           </section>
 
-          <aside className="cart-rail"><CartPanel cart={cart} preview={activePreview} busy={pageBusy} cartBusyId={cartBusyId} onQuantity={setLineQuantity} onReview={() => void reviewOrder()} onConfirm={() => void confirmOrder()} onClear={() => void handleClearCart()} onDismissPreview={() => setActivePreview(null)} profile={profile} />
+          <aside className="cart-rail"><CartPanel cart={cart} preview={activePreview} busy={pageBusy} cartBusyId={cartBusyId} onQuantity={setLineQuantity} onReview={() => void reviewOrder()} onConfirm={() => void confirmOrder()} onAcknowledgeUnverified={(checked) => setActivePreview((current) => current ? { ...current, allowUnverifiedAllergens: checked } : current)} onClear={() => void handleClearCart()} onDismissPreview={() => setActivePreview(null)} profile={profile} />
             <div className="support-card"><span className="support-icon">✦</span><div><strong>Need a little help?</strong><p>Ask Genie to find a better fit for your preferences.</p></div><button type="button" onClick={() => { setView('chat'); setComposer('Help me choose something that fits my preferences') }}>Ask Genie <span>→</span></button></div>
           </aside>
         </div>
@@ -442,8 +473,8 @@ function DiscoverView({ profile, restaurants, search, onSearch, onOpenMenu, onAd
   </div>
 }
 
-interface CartPanelProps { cart: Cart; preview: ActivePreview | null; profile: Profile | null; busy: boolean; cartBusyId: string | null; onQuantity: (line: CartLine, quantity: number) => void; onReview: () => void; onConfirm: () => void; onClear: () => void; onDismissPreview: () => void }
-function CartPanel({ cart, preview, profile, busy, cartBusyId, onQuantity, onReview, onConfirm, onClear, onDismissPreview }: CartPanelProps) {
+interface CartPanelProps { cart: Cart; preview: ActivePreview | null; profile: Profile | null; busy: boolean; cartBusyId: string | null; onQuantity: (line: CartLine, quantity: number) => void; onReview: () => void; onConfirm: () => void; onAcknowledgeUnverified: (checked: boolean) => void; onClear: () => void; onDismissPreview: () => void }
+function CartPanel({ cart, preview, profile, busy, cartBusyId, onQuantity, onReview, onConfirm, onAcknowledgeUnverified, onClear, onDismissPreview }: CartPanelProps) {
   const itemCount = cart.items.reduce((total, item) => total + item.quantity, 0)
   return <div className="cart-panel">
     <div className="panel-heading"><div><span className="eyebrow">YOUR ORDER</span><h2>Live cart <span className="cart-count">{itemCount}</span></h2></div><button className="icon-button subtle" type="button" onClick={onClear} disabled={!cart.items.length || busy} aria-label="Clear cart" title="Clear cart">⌫</button></div>
@@ -458,10 +489,16 @@ function CartPanel({ cart, preview, profile, busy, cartBusyId, onQuantity, onRev
     {preview && <div className="preview-card">
       <div className="preview-title"><span className="preview-check">✓</span><div><strong>{preview.approval?.second_confirmation_id ? 'Renewed approval' : 'Order preview'}</strong><small>Review each detail before confirming</small></div><button type="button" className="icon-button subtle" onClick={onDismissPreview} aria-label="Dismiss preview">×</button></div>
       <div className="preview-summary"><strong>{preview.data.restaurant?.name || 'Restaurant'}</strong>{preview.data.items.map((item, index) => <div className="preview-item" key={`${item.dish_id}-${index}`}><span>{item.quantity} × {item.name}</span><b>{formatPrice(item.line_total)}</b></div>)}</div>
+      {preview.data.unverified_allergen_items?.length > 0 && <div className="unverified-allergen-warning" role="alert">
+        <strong>Allergen information is unverified</strong>
+        <p>These items may contain allergens that are not listed:</p>
+        <ul>{preview.data.unverified_allergen_items.map((item) => <li key={item.dish_id}>{item.quantity} × {item.name}</li>)}</ul>
+        <label><input type="checkbox" checked={preview.allowUnverifiedAllergens} onChange={(event) => onAcknowledgeUnverified(event.target.checked)} /> I understand the allergen information is incomplete and choose to continue.</label>
+      </div>}
       <div className="preview-costs"><div><span>Subtotal</span><b>{formatPrice(preview.data.subtotal)}</b></div><div><span>Delivery fee</span><b>{formatPrice(preview.data.delivery_fee)}</b></div><div><span>ETA</span><b>{preview.data.eta_minutes} min</b></div><div className="preview-grand-total"><span>Total</span><b>{formatPrice(preview.data.total)}</b></div></div>
       <div className="preview-address"><span>⌖</span><div><small>DELIVERING TO</small><strong>{Object.values(preview.data.delivery_address || {}).filter((value) => typeof value === 'string' && value.trim()).join(', ') || profile?.city || 'Saved address'}</strong></div></div>
       {preview.data.approval_required && !preview.approval?.second_confirmation_id && <div className="renewal-note">Over ₹2,000 — after this approval, Twiggy will ask you to confirm the total once more.</div>}
-      <button className="button button-confirm" type="button" onClick={onConfirm} disabled={busy}>{busy ? <><span className="spinner" /> Confirming…</> : preview.approval?.second_confirmation_id ? 'Confirm again' : 'Confirm order'} <span>→</span></button>
+      <button className="button button-confirm" type="button" onClick={onConfirm} disabled={busy || (Boolean(preview.data.unverified_allergen_items?.length) && !preview.allowUnverifiedAllergens)}>{busy ? <><span className="spinner" /> Confirming…</> : preview.approval?.second_confirmation_id ? 'Confirm again' : 'Confirm order'} <span>→</span></button>
       <p className="confirm-caption">This action places the order. Review the total carefully.</p>
     </div>}
     <div className="cart-footer"><span>⌑</span> Prices are live from Twiggy</div>
@@ -469,7 +506,7 @@ function CartPanel({ cart, preview, profile, busy, cartBusyId, onQuantity, onRev
 }
 
 function CartLineView({ line, busy, onQuantity }: { line: CartLine; busy: boolean; onQuantity: (line: CartLine, quantity: number) => void }) {
-  return <div className="cart-line"><div className="item-monogram">{line.name.slice(0, 1).toUpperCase()}</div><div className="cart-line-copy"><strong>{line.name}</strong><small>{formatPrice(line.unit_price)} each</small><div className="quantity-control"><button type="button" onClick={() => onQuantity(line, line.quantity - 1)} disabled={busy} aria-label={`Remove one ${line.name}`}>−</button><span>{busy ? '…' : line.quantity}</span><button type="button" onClick={() => onQuantity(line, line.quantity + 1)} disabled={busy} aria-label={`Add one ${line.name}`}>＋</button></div></div><strong className="cart-line-total">{formatPrice(line.line_total)}</strong></div>
+  return <div className="cart-line"><div className="item-monogram">{line.name.slice(0, 1).toUpperCase()}</div><div className="cart-line-copy"><strong>{line.name}</strong><small>{formatPrice(line.unit_price)} each</small>{line.allergen_info_verified === false && <small className="allergen-unverified-label">Allergen info unverified</small>}<div className="quantity-control"><button type="button" onClick={() => onQuantity(line, line.quantity - 1)} disabled={busy} aria-label={`Remove one ${line.name}`}>−</button><span>{busy ? '…' : line.quantity}</span><button type="button" onClick={() => onQuantity(line, line.quantity + 1)} disabled={busy} aria-label={`Add one ${line.name}`}>＋</button></div></div><strong className="cart-line-total">{formatPrice(line.line_total)}</strong></div>
 }
 
 interface OrdersViewProps { orders: OrderSummary[]; selectedOrder: OrderSummary | null; trackingEvents: OrderEvent[]; trackingOrderId: string | null; onSelect: (order: OrderSummary) => void; onCancel: () => void; busy: boolean }

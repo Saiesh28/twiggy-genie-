@@ -77,6 +77,8 @@ export interface CartLine {
   unit_price: number
   line_total: number
   allergens: string[]
+  allergen_info_verified?: boolean
+  unverified_allergen_acknowledged?: boolean
   eta_minutes: number
   distance_km: number
 }
@@ -111,6 +113,7 @@ export interface OrderPreview {
   budget: number | null
   within_budget: boolean
   approval_required: boolean
+  unverified_allergen_items: Array<{ dish_id: string; name: string; quantity: number }>
 }
 
 export interface PendingApproval {

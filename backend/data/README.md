@@ -10,6 +10,8 @@ India AI Open, Round 2, AI Engineer (Build). Seed your Twiggy Commerce API from 
   `id` (D0001 to D3000), `restaurant_id`, `name`, `veg_type` (veg, egg, nonveg), `jain_friendly`, `spice_level` (1 to 5), `allergens` (list; `;`-separated in the CSV), `price` (rupees), `prep_minutes`, `rating`.
 - `intents.json`: 40 sample user requests. Each has a user `profile` (diet, allergens, city), the request `text`, and `expect`: what a correct agent must do (constraints to respect, whether it should ask a clarifying question, confirm before ordering, or refuse).
 
+The catalog seeder reads restaurant/menu content from the JSON files and reads Jain/allergen values plus explicit `diet_type_verified`, `jain_friendly_verified`, and `allergen_info_verified` columns from `dishes.csv`. The JSON file mirrors those flags. Blank allergen cells remain unverified. This project rule does not independently validate restaurant recipes or cross-contact practices. Such dishes remain hidden from normal recommendations and can be added/ordered only after the user opts in, sees the warning, and explicitly confirms the preview. A known listed allergen conflict is never overridable.
+
 ## Notes
 
 - Keep the ids as they are: our automated tests use them (for example `get_menu` on R001 and `add_to_cart` with D0001).

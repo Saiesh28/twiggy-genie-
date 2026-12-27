@@ -11,6 +11,7 @@ from backend.app.services.safety_service import (
     validate_order,
     validate_restaurant,
 )
+from backend.app.services.order_service import _order_safety
 
 
 def make_dish(
@@ -92,6 +93,39 @@ def test_dish_is_rejected_when_profile_allergen_matches_case_insensitively() -> 
         make_profile("veg", ["peanut"]),
     )
     assert "ALLERGEN_CONFLICT" in error_codes(errors)
+
+
+def test_known_allergen_conflict_remains_blocked_when_allergen_list_is_unverified() -> None:
+    errors = validate_dish(
+        make_dish(allergens=["peanut"], allergen_info_verified=False),
+        make_profile("veg", ["peanut"]),
+    )
+
+    assert {"ALLERGEN_INFO_UNVERIFIED", "ALLERGEN_CONFLICT"}.issubset(error_codes(errors))
+
+
+def test_order_requires_item_ack_and_removes_only_unknown_allergen_errors() -> None:
+    dish = make_dish(allergens=[], allergen_info_verified=False)
+    profile = make_profile("veg")
+    restaurant = {"is_open": True}
+
+    unacknowledged_errors, no_warning = _order_safety(
+        profile,
+        restaurant,
+        [{"dish": dish, "quantity": 1, "unverified_allergen_acknowledged": False}],
+        100,
+    )
+    assert "ALLERGEN_INFO_UNVERIFIED" in error_codes(unacknowledged_errors)
+    assert no_warning == []
+
+    acknowledged_errors, warnings = _order_safety(
+        profile,
+        restaurant,
+        [{"dish": dish, "quantity": 1, "unverified_allergen_acknowledged": True}],
+        100,
+    )
+    assert acknowledged_errors == []
+    assert warnings == [{"dish_id": "dish-1", "name": "Sample dish", "quantity": 1}]
 
 
 @pytest.mark.parametrize(

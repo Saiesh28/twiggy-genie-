@@ -8,6 +8,7 @@ from backend.app.schemas.commerce import CartItemInput
 from backend.app.services.eta_service import estimate_delivery_eta
 from backend.app.services.restaurant_service import get_dish, get_restaurant_by_uuid
 from backend.app.services.safety_service import (
+    OVERRIDABLE_UNVERIFIED_ALLERGEN_CODES,
     SafetyError,
     enforce_safety,
     validate_dish,
@@ -32,7 +33,9 @@ def _active_cart(user_id: str) -> dict[str, Any] | None:
 
 def _items_for(cart_id: str) -> list[dict[str, Any]]:
     db = get_supabase()
-    items = _rows(db.table("cart_items").select("id,cart_id,dish_id,quantity").eq("cart_id", cart_id).execute())
+    items = _rows(db.table("cart_items").select(
+        "id,cart_id,dish_id,quantity,unverified_allergen_acknowledged"
+    ).eq("cart_id", cart_id).execute())
     if not items:
         return []
     dish_ids = [str(item["dish_id"]) for item in items]
@@ -47,6 +50,7 @@ def _items_for(cart_id: str) -> list[dict[str, Any]]:
             "cart_item_id": item["id"],
             "dish_id": item["dish_id"],
             "quantity": int(item["quantity"]),
+            "unverified_allergen_acknowledged": bool(item.get("unverified_allergen_acknowledged")),
             "dish": dish,
         })
     return result
@@ -95,6 +99,8 @@ def get_cart(user_id: str, profile: dict[str, Any]) -> dict[str, Any]:
             "unit_price": price,
             "line_total": round(price * quantity, 2),
             "allergens": dish.get("allergens") or [],
+            "allergen_info_verified": dish.get("allergen_info_verified") is True,
+            "unverified_allergen_acknowledged": row["unverified_allergen_acknowledged"],
             "eta_minutes": eta,
             "distance_km": round(distance, 2),
         })
@@ -121,8 +127,18 @@ def mutate_cart(user_id: str, profile: dict[str, Any], mutation: CartItemInput) 
     if not dish.get("is_available"):
         raise HTTPException(status_code=409, detail="Dish is unavailable")
     restaurant = get_restaurant_by_uuid(str(dish["restaurant_id"]))
+    safety_errors = validate_dish(dish, profile)
+    unverified_allergen_consent = (
+        mutation.allow_unverified_allergens
+        and any(error.code in OVERRIDABLE_UNVERIFIED_ALLERGEN_CODES for error in safety_errors)
+    )
+    if unverified_allergen_consent:
+        safety_errors = [
+            error for error in safety_errors
+            if error.code not in OVERRIDABLE_UNVERIFIED_ALLERGEN_CODES
+        ]
     if mutation.quantity > 0 or mutation.mode == "swap":
-        enforce_safety(validate_dish(dish, profile) + validate_restaurant(restaurant))
+        enforce_safety(safety_errors + validate_restaurant(restaurant))
 
     cart = _active_cart(user_id)
     if cart and str(cart["restaurant_id"]) != str(dish["restaurant_id"]):
@@ -153,7 +169,12 @@ def mutate_cart(user_id: str, profile: dict[str, Any], mutation: CartItemInput) 
         if quantity < 1:
             quantity = 1
         db.table("cart_items").upsert(
-            {"cart_id": cart_id, "dish_id": dish["id"], "quantity": quantity},
+            {
+                "cart_id": cart_id,
+                "dish_id": dish["id"],
+                "quantity": quantity,
+                "unverified_allergen_acknowledged": unverified_allergen_consent,
+            },
             on_conflict="cart_id,dish_id",
         ).execute()
     elif mutation.quantity == 0:
@@ -168,7 +189,12 @@ def mutate_cart(user_id: str, profile: dict[str, Any], mutation: CartItemInput) 
         if desired_quantity > 99:
             raise HTTPException(status_code=422, detail="Cart quantity cannot exceed 99")
         db.table("cart_items").upsert(
-            {"cart_id": cart_id, "dish_id": dish["id"], "quantity": desired_quantity},
+            {
+                "cart_id": cart_id,
+                "dish_id": dish["id"],
+                "quantity": desired_quantity,
+                "unverified_allergen_acknowledged": unverified_allergen_consent,
+            },
             on_conflict="cart_id,dish_id",
         ).execute()
     _invalidate_confirmations(cart_id)

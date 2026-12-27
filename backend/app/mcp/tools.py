@@ -78,17 +78,29 @@ class CommerceTools:
         server.add_tool(
             self.search_restaurants,
             name="search_restaurants",
-            description="Find open restaurants with compatible available dishes. Filters use the authenticated user's profile.",
+            description=(
+                "Find open restaurants with compatible available dishes. Filters use the authenticated user's profile. "
+                "If no results are returned, report the notice: no matching safety-verified dish was found; "
+                "do not claim that no restaurants are open."
+            ),
         )
         server.add_tool(
             self.get_menu,
             name="get_menu",
-            description="Get a restaurant's available menu filtered against the authenticated user's diet and allergens.",
+            description=(
+                "Get a restaurant's available menu filtered against the authenticated user's diet and allergens. "
+                "Use its restaurant ID or exact catalogue name. If the restaurant is returned with no items, "
+                "report the notice and do not recommend unverified dishes."
+            ),
         )
         server.add_tool(
             self.add_to_cart,
             name="add_to_cart",
-            description="Add, set, remove, or swap a dish in the authenticated user's single-restaurant cart.",
+            description=(
+                "Add, set, remove, or swap a dish in the authenticated user's single-restaurant cart. "
+                "For a catalog candidate whose only unknown safety field is allergen information, "
+                "set allow_unverified_allergens=true only after the user explicitly agrees to the warning."
+            ),
         )
         server.add_tool(
             self.view_cart,
@@ -132,6 +144,7 @@ class CommerceTools:
             profile = dict(user.profile)
             if diet is not None:
                 profile["diet"] = diet
+            unverified_candidates: list[dict[str, Any]] = []
             results = restaurant_service.search_restaurants(
                 profile,
                 city=city,
@@ -142,8 +155,14 @@ class CommerceTools:
                 min_rating=min_rating,
                 max_eta_minutes=max_eta_minutes,
                 limit=limit,
+                unverified_candidates=unverified_candidates,
             )
-            return {"items": results, "count": len(results)}
+            return {
+                "items": results,
+                "count": len(results),
+                "notice": restaurant_service.SEARCH_NO_MATCH_NOTICE if not results else None,
+                "unverified_candidates": unverified_candidates if not results else [],
+            }
 
         return await self._run(SearchRestaurantsToolOutput, operation)
 
@@ -162,6 +181,7 @@ class CommerceTools:
         quantity: Annotated[int, Field(ge=0, le=99)] = 1,
         mode: Literal["add", "set", "swap"] = "add",
         replace_dish_id: str | None = None,
+        allow_unverified_allergens: bool = False,
     ) -> AddToCartToolOutput:
         def operation(user: AuthContext) -> dict[str, Any]:
             mutation = CartItemInput(
@@ -169,6 +189,7 @@ class CommerceTools:
                 quantity=quantity,
                 mode=mode,
                 replace_dish_id=replace_dish_id,
+                allow_unverified_allergens=allow_unverified_allergens,
             )
             return cart_service.mutate_cart(str(user.user_id), user.profile, mutation)
 
@@ -194,6 +215,7 @@ class CommerceTools:
         self,
         confirmation_id: str,
         second_confirmation_id: str | None = None,
+        allow_unverified_allergens: bool = False,
     ) -> PlaceOrderToolOutput:
         result = await self._run(
             PlaceOrderToolOutput,
@@ -203,6 +225,7 @@ class CommerceTools:
                 OrderPlacementInput(
                     confirmation_id=confirmation_id,
                     second_confirmation_id=second_confirmation_id,
+                    allow_unverified_allergens=allow_unverified_allergens,
                 ),
             ),
         )

@@ -11,6 +11,7 @@ class ExplicitOrderApproval(BaseModel):
     approved: Literal[True]
     preview_confirmation_id: str = Field(min_length=1, max_length=128)
     second_confirmation_id: str | None = Field(default=None, max_length=128)
+    allow_unverified_allergens: bool = False
 
 
 class GenieChatRequest(BaseModel):

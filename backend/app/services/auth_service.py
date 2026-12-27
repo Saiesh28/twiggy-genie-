@@ -257,7 +257,28 @@ def sign_in(email: str, password: str) -> Any:
     try:
         return get_auth_client().auth.sign_in_with_password({"email": email, "password": password})
     except Exception as exc:
-        raise HTTPException(status_code=401, detail="Email or password is incorrect") from exc
+        error_code = getattr(exc, "code", None)
+        error_status = getattr(exc, "status", getattr(exc, "status_code", None))
+        error_message = str(getattr(exc, "message", exc)).casefold()
+        logger.warning("Supabase sign-in rejected (status=%s, code=%s)", error_status, error_code)
+
+        if error_status == 429 or error_code in {"over_request_rate_limit", "over_email_send_rate_limit"}:
+            raise HTTPException(
+                status_code=429,
+                detail="Sign-in is temporarily rate-limited. Wait a little while, then try again.",
+            ) from exc
+        if error_code == "email_not_confirmed" or "email not confirmed" in error_message:
+            raise HTTPException(
+                status_code=401,
+                detail="Please verify your email address using the confirmation link before signing in.",
+            ) from exc
+        if error_code == "invalid_credentials" or "invalid login credentials" in error_message:
+            raise HTTPException(status_code=401, detail="Email or password is incorrect") from exc
+
+        raise HTTPException(
+            status_code=503,
+            detail="Sign-in is temporarily unavailable. Please try again later.",
+        ) from exc
 
 
 def sign_in_guest() -> Any:

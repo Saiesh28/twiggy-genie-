@@ -4,7 +4,7 @@ from backend.app.api.dependencies import require_user
 from backend.app.schemas.auth import Diet
 from backend.app.schemas.commerce import MenuResponse, RestaurantSearchResponse
 from backend.app.services.auth_service import AuthContext
-from backend.app.services.restaurant_service import get_menu, search_restaurants
+from backend.app.services.restaurant_service import SEARCH_NO_MATCH_NOTICE, get_menu, search_restaurants
 
 router = APIRouter()
 
@@ -28,6 +28,7 @@ def restaurants(
     profile = dict(user.profile)
     if diet:
         profile["diet"] = diet
+    unverified_candidates: list[dict[str, object]] = []
     try:
         items = search_restaurants(
             profile,
@@ -40,10 +41,16 @@ def restaurants(
             max_eta_minutes=max_eta_minutes,
             limit=limit,
             offset=offset,
+            unverified_candidates=unverified_candidates,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return {"items": items, "count": len(items)}
+    return {
+        "items": items,
+        "count": len(items),
+        "notice": SEARCH_NO_MATCH_NOTICE if not items else None,
+        "unverified_candidates": unverified_candidates if not items else [],
+    }
 
 
 @router.get("/api/restaurants/{restaurant_id}/menu", response_model=MenuResponse)

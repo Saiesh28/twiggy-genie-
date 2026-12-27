@@ -36,11 +36,14 @@ class DishResponse(BaseModel):
 class RestaurantSearchResponse(BaseModel):
     items: list[RestaurantSummary]
     count: int
+    notice: str | None = None
+    unverified_candidates: list[dict[str, object]] = Field(default_factory=list)
 
 
 class MenuResponse(BaseModel):
     restaurant: dict[str, object]
     items: list[DishResponse]
+    notice: str | None = None
 
 
 class CartLineResponse(BaseModel):
@@ -51,6 +54,8 @@ class CartLineResponse(BaseModel):
     unit_price: float
     line_total: float
     allergens: list[str] = Field(default_factory=list)
+    allergen_info_verified: bool = False
+    unverified_allergen_acknowledged: bool = False
     eta_minutes: int
     distance_km: float
 
@@ -80,6 +85,7 @@ class OrderPreviewResponse(BaseModel):
     budget: int | None = None
     within_budget: bool
     approval_required: bool
+    unverified_allergen_items: list[dict[str, object]] = Field(default_factory=list)
 
 
 class OrderPlacementResponse(BaseModel):
@@ -107,6 +113,7 @@ class CartItemInput(BaseModel):
     quantity: int = Field(default=1, ge=0, le=99)
     mode: Literal["add", "set", "swap"] = "add"
     replace_dish_id: str | None = None
+    allow_unverified_allergens: bool = False
 
     @model_validator(mode="after")
     def validate_mutation(self) -> "CartItemInput":
@@ -128,6 +135,7 @@ class OrderPlacementInput(BaseModel):
 
     confirmation_id: str
     second_confirmation_id: str | None = None
+    allow_unverified_allergens: bool = False
 
 
 class OrderSummary(BaseModel):

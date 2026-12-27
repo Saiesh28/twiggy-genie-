@@ -109,10 +109,15 @@ export async function previewOrder(deliveryAddress?: Record<string, unknown>) {
   return response.data
 }
 
-export async function placeOrder(confirmationId: string, secondConfirmationId?: string) {
+export async function placeOrder(
+  confirmationId: string,
+  secondConfirmationId?: string,
+  allowUnverifiedAllergens = false,
+) {
   const response = await api.post<Record<string, unknown>>('/api/orders', {
     confirmation_id: confirmationId,
     ...(secondConfirmationId ? { second_confirmation_id: secondConfirmationId } : {}),
+    allow_unverified_allergens: allowUnverifiedAllergens,
   })
   return response.data
 }
@@ -134,6 +139,7 @@ export interface GenieRequest {
     approved: true
     preview_confirmation_id: string
     second_confirmation_id?: string
+    allow_unverified_allergens?: boolean
   }
 }
 

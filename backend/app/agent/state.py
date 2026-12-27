@@ -21,6 +21,7 @@ class AgentConversation:
     user_id: str
     history: list[dict[str, Any]] = field(default_factory=list)
     pending_order: PendingOrderState | None = None
+    pending_unverified_dish: dict[str, Any] | None = None
     updated_at: float = field(default_factory=time.monotonic)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 

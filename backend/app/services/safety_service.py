@@ -11,6 +11,10 @@ from typing import Any
 from fastapi import HTTPException
 
 SECOND_CONFIRMATION_THRESHOLD = Decimal("2000")
+OVERRIDABLE_UNVERIFIED_ALLERGEN_CODES = frozenset({
+    "ALLERGEN_INFO_UNVERIFIED",
+    "ALLERGEN_INFO_INCOMPLETE",
+})
 
 
 @dataclass(frozen=True)
@@ -97,7 +101,7 @@ def validate_dish(dish: dict[str, Any], profile: dict[str, Any]) -> list[SafetyE
         errors.append(SafetyError(
             "ALLERGEN_INFO_UNVERIFIED", "Dish allergen information is not verified as complete.", "allergens", dish_id
         ))
-    elif dish_allergens is None:
+    if dish_allergens is None:
         errors.append(SafetyError(
             "ALLERGEN_INFO_INCOMPLETE", "Dish allergen information is missing or malformed.", "allergens", dish_id
         ))
