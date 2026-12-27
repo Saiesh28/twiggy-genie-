@@ -1,10 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from backend.app.api.dependencies import require_user
-from backend.app.schemas.auth import Diet
-from backend.app.schemas.commerce import MenuResponse, RestaurantSearchResponse
-from backend.app.services.auth_service import AuthContext
-from backend.app.services.restaurant_service import SEARCH_NO_MATCH_NOTICE, get_menu, search_restaurants
+from app.api.dependencies import require_user
+from app.schemas.auth import Diet
+from app.schemas.commerce import MenuResponse, RestaurantSearchResponse
+from app.services.auth_service import AuthContext
+from app.services.restaurant_service import SEARCH_NO_MATCH_NOTICE, get_menu, search_restaurants
 
 router = APIRouter()
 

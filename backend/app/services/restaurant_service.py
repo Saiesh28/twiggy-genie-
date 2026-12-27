@@ -3,10 +3,10 @@ from uuid import UUID
 
 from fastapi import HTTPException
 
-from backend.app.core.supabase import get_supabase
-from backend.app.schemas.common import canonical_city
-from backend.app.services.eta_service import estimate_delivery_eta
-from backend.app.services.safety_service import enforce_safety, validate_dish, validate_restaurant
+from app.core.supabase import get_supabase
+from app.schemas.common import canonical_city
+from app.services.eta_service import estimate_delivery_eta
+from app.services.safety_service import enforce_safety, validate_dish, validate_restaurant
 
 SWEET_QUERY_WORDS = {"sweet", "sweets", "dessert", "desserts", "mithai", "mithais"}
 INDIAN_SWEET_DISH_TERMS = (

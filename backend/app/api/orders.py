@@ -5,17 +5,17 @@ from collections.abc import AsyncIterator
 from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from fastapi.responses import StreamingResponse
 
-from backend.app.api.dependencies import require_user
-from backend.app.schemas.commerce import (
+from app.api.dependencies import require_user
+from app.schemas.commerce import (
     OrderListResponse,
     OrderPlacementInput,
     OrderPlacementResponse,
     OrderPreviewInput,
     OrderPreviewResponse,
 )
-from backend.app.services import order_service
-from backend.app.services.auth_service import AuthContext
-from backend.app.services.order_simulator import simulate_order
+from app.services import order_service
+from app.services.auth_service import AuthContext
+from app.services.order_simulator import simulate_order
 
 router = APIRouter()
 

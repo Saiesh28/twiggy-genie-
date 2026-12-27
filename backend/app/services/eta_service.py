@@ -1,6 +1,6 @@
 from math import asin, cos, radians, sin, sqrt
 
-from backend.app.core.config import get_settings
+from app.core.config import get_settings
 
 CITY_ANCHORS: dict[str, tuple[float, float]] = {
     "Bengaluru": (12.9716, 77.5946),

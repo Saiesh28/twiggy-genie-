@@ -7,10 +7,10 @@ from fastapi import HTTPException
 from mcp.server.mcpserver import MCPServer
 from pydantic import BaseModel, Field, ValidationError
 
-from backend.app.mcp.auth import authenticated_context
-from backend.app.schemas.auth import Diet
-from backend.app.schemas.commerce import CartItemInput, OrderPlacementInput, OrderPreviewInput
-from backend.app.schemas.mcp import (
+from app.mcp.auth import authenticated_context
+from app.schemas.auth import Diet
+from app.schemas.commerce import CartItemInput, OrderPlacementInput, OrderPreviewInput
+from app.schemas.mcp import (
     AddToCartToolOutput,
     CancelOrderToolOutput,
     GetMenuToolOutput,
@@ -20,9 +20,9 @@ from backend.app.schemas.mcp import (
     TrackOrderToolOutput,
     ViewCartToolOutput,
 )
-from backend.app.services import cart_service, order_service, restaurant_service
-from backend.app.services.auth_service import AuthContext
-from backend.app.services.order_simulator import simulate_order
+from app.services import cart_service, order_service, restaurant_service
+from app.services.auth_service import AuthContext
+from app.services.order_simulator import simulate_order
 
 logger = logging.getLogger(__name__)
 _OutputT = TypeVar("_OutputT", bound=BaseModel)

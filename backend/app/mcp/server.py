@@ -1,9 +1,9 @@
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.mcpserver import MCPServer
 
-from backend.app.mcp.auth import TwiggyTokenVerifier
-from backend.app.mcp.tools import CommerceTools
-from backend.app.core.config import get_settings
+from app.mcp.auth import TwiggyTokenVerifier
+from app.mcp.tools import CommerceTools
+from app.core.config import get_settings
 
 
 auth_settings = AuthSettings(

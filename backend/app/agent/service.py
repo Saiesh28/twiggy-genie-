@@ -7,8 +7,8 @@ from typing import Any
 
 from openai import AsyncOpenAI
 
-from backend.app.agent.mcp_client import MCPClientError, MCPToolClient
-from backend.app.agent.models import (
+from app.agent.mcp_client import MCPClientError, MCPToolClient
+from app.agent.models import (
     ExplicitOrderApproval,
     GenieChatRequest,
     GenieChatResponse,
@@ -17,13 +17,13 @@ from backend.app.agent.models import (
     PendingApproval,
     ToolTrace,
 )
-from backend.app.agent.state import (
+from app.agent.state import (
     AgentConversation,
     ConversationNotFound,
     ConversationStore,
     PendingOrderState,
 )
-from backend.app.core.config import Settings, get_settings
+from app.core.config import Settings, get_settings
 
 logger = logging.getLogger(__name__)
 

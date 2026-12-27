@@ -1,6 +1,6 @@
 from pydantic import BaseModel, ConfigDict
 
-from backend.app.schemas.commerce import (
+from app.schemas.commerce import (
     CartResponse,
     MenuResponse,
     OrderPlacementResponse,

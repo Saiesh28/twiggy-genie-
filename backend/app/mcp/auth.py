@@ -6,7 +6,7 @@ from fastapi import HTTPException, status
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.provider import AccessToken, TokenVerifier
 
-from backend.app.services.auth_service import AuthContext, authenticate_bearer
+from app.services.auth_service import AuthContext, authenticate_bearer
 
 logger = logging.getLogger(__name__)
 

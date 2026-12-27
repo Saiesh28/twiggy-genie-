@@ -5,10 +5,10 @@ from collections.abc import AsyncIterator
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 
-from backend.app.agent.models import GenieChatRequest, GenieChatResponse
-from backend.app.agent.service import genie_agent
-from backend.app.api.dependencies import require_user
-from backend.app.services.auth_service import AuthContext
+from app.agent.models import GenieChatRequest, GenieChatResponse
+from app.agent.service import genie_agent
+from app.api.dependencies import require_user
+from app.services.auth_service import AuthContext
 
 router = APIRouter()
 

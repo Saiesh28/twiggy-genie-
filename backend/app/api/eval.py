@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException
 
-from backend.app.schemas.auth import EvalTokenRequest, TokenResponse
-from backend.app.services.auth_service import create_evaluator_user, issue_app_token
+from app.schemas.auth import EvalTokenRequest, TokenResponse
+from app.services.auth_service import create_evaluator_user, issue_app_token
 
 router = APIRouter()
 TOKEN_TTL_SECONDS = 24 * 60 * 60

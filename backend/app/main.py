@@ -6,14 +6,14 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from backend.app.api.auth import router as auth_router
-from backend.app.api.cart import router as cart_router
-from backend.app.api.eval import router as eval_router
-from backend.app.api.genie import router as genie_router
-from backend.app.api.orders import router as orders_router
-from backend.app.api.restaurants import router as restaurants_router
-from backend.app.mcp.server import mcp_http_app, mcp_server
-from backend.app.core.config import get_settings
+from app.api.auth import router as auth_router
+from app.api.cart import router as cart_router
+from app.api.eval import router as eval_router
+from app.api.genie import router as genie_router
+from app.api.orders import router as orders_router
+from app.api.restaurants import router as restaurants_router
+from app.mcp.server import mcp_http_app, mcp_server
+from app.core.config import get_settings
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)

@@ -2,8 +2,8 @@ import asyncio
 import logging
 from typing import Any
 
-from backend.app.core.config import get_settings
-from backend.app.core.supabase import get_supabase
+from app.core.config import get_settings
+from app.core.supabase import get_supabase
 
 logger = logging.getLogger(__name__)
 LIFECYCLE = ("PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED")

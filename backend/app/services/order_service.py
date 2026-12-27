@@ -3,11 +3,11 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.app.core.supabase import get_supabase
-from backend.app.schemas.commerce import OrderPreviewInput, OrderPlacementInput
-from backend.app.services import cart_service
-from backend.app.services.restaurant_service import get_restaurant_by_uuid
-from backend.app.services.safety_service import (
+from app.core.supabase import get_supabase
+from app.schemas.commerce import OrderPreviewInput, OrderPlacementInput
+from app.services import cart_service
+from app.services.restaurant_service import get_restaurant_by_uuid
+from app.services.safety_service import (
     OVERRIDABLE_UNVERIFIED_ALLERGEN_CODES,
     SafetyError,
     enforce_safety,

@@ -10,8 +10,8 @@ import httpx
 import jwt
 from fastapi import HTTPException, status
 
-from backend.app.core.config import get_settings
-from backend.app.core.supabase import get_auth_client, get_supabase
+from app.core.config import get_settings
+from app.core.supabase import get_auth_client, get_supabase
 
 logger = logging.getLogger(__name__)
 

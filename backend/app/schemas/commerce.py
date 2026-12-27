@@ -2,7 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from backend.app.schemas.auth import Diet
+from app.schemas.auth import Diet
 
 
 class RestaurantSummary(BaseModel):

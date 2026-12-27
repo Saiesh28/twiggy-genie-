@@ -4,16 +4,16 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from backend.app.api.dependencies import require_user
-from backend.app.core.supabase import get_supabase
-from backend.app.schemas.auth import (
+from app.api.dependencies import require_user
+from app.core.supabase import get_supabase
+from app.schemas.auth import (
     LoginRequest,
     ProfileInput,
     ProfileResponse,
     SignupRequest,
     TokenResponse,
 )
-from backend.app.services.auth_service import (
+from app.services.auth_service import (
     AuthContext,
     _token_hash,
     issue_app_token,

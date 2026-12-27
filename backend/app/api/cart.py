@@ -1,9 +1,9 @@
 from fastapi import APIRouter, Depends, status
 
-from backend.app.api.dependencies import require_user
-from backend.app.schemas.commerce import CartItemInput, CartResponse
-from backend.app.services import cart_service
-from backend.app.services.auth_service import AuthContext
+from app.api.dependencies import require_user
+from app.schemas.commerce import CartItemInput, CartResponse
+from app.services import cart_service
+from app.services.auth_service import AuthContext
 
 router = APIRouter()
 

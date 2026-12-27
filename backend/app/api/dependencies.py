@@ -1,7 +1,7 @@
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from backend.app.services.auth_service import AuthContext, authenticate_bearer
+from app.services.auth_service import AuthContext, authenticate_bearer
 
 bearer_scheme = HTTPBearer(auto_error=False)
 

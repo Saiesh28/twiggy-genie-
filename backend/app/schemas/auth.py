@@ -2,7 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from backend.app.schemas.common import canonical_city
+from app.schemas.common import canonical_city
 
 Diet = Literal["veg", "nonveg", "jain", "eggetarian"]
 

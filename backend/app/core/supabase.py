@@ -2,7 +2,7 @@ from functools import lru_cache
 
 from supabase import Client, create_client
 
-from backend.app.core.config import get_settings
+from app.core.config import get_settings
 
 
 def _make_client(key: str) -> Client:

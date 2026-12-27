@@ -1,5 +1,5 @@
-from backend.app.schemas.auth import EvalTokenRequest, ProfileInput
-from backend.app.schemas.commerce import (
+from app.schemas.auth import EvalTokenRequest, ProfileInput
+from app.schemas.commerce import (
 	CartItemInput,
 	CartResponse,
 	MenuResponse,
