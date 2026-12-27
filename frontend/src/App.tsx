@@ -24,7 +24,6 @@ import type {
   AuthSession,
   Cart,
   CartLine,
-  GenieResponse,
   Menu,
   MenuItem,
   OrderEvent,
