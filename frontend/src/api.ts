@@ -152,7 +152,7 @@ export async function streamGenie(
     onDone?: (response: GenieResponse) => void
   },
   signal: AbortSignal,
-) {
+): Promise<GenieResponse> {
   const response = await fetch(`${API_BASE_URL}/api/agent/chat/stream`, {
     method: 'POST',
     headers: {
@@ -166,19 +166,20 @@ export async function streamGenie(
   if (!response.ok) throw await responseError(response)
   if (!response.body) throw new Error('The assistant stream was empty.')
 
-  let finalResponse: GenieResponse | null = null
+  const finalResponse: { current: GenieResponse | null } = { current: null }
   await consumeSSE(response.body, (event, data) => {
     if (event === 'start') handlers.onStart?.(data.conversation_id as string | undefined)
     if (event === 'delta' && typeof data.text === 'string') handlers.onDelta?.(data.text)
     if (event === 'tool_trace') handlers.onToolTrace?.(data as unknown as GenieResponse['tool_traces'][number])
     if (event === 'done') {
-      finalResponse = data as unknown as GenieResponse
-      handlers.onDone?.(finalResponse)
+      finalResponse.current = data as unknown as GenieResponse
+      handlers.onDone?.(finalResponse.current)
     }
   }, signal)
 
-  if (!finalResponse) throw new Error('The assistant stream ended before completion.')
-  return finalResponse
+  const result = finalResponse.current
+  if (!result) throw new Error('The assistant stream ended before completion.')
+  return result
 }
 
 export async function followOrderEvents(

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import AuthScreen from './AuthScreen'
 import {
   api,
@@ -423,7 +425,12 @@ function App() {
                 ].map((suggestion) => <button type="button" className="suggestion-card" key={suggestion.text} onClick={() => void sendMessage(suggestion.text)}><span>{suggestion.icon}</span>{suggestion.text}<b>→</b></button>)}</div></div> : chatMessages.map((message) => <article className={`chat-message ${message.role}`} key={message.id}>
                   {message.role === 'assistant' && <div className="message-avatar">t</div>}
                   <div className="message-body">{message.role === 'assistant' && <div className="message-author">Genie <span>· assistant</span></div>}<div className={`message-bubble ${message.role === 'assistant' ? 'assistant-bubble' : 'user-bubble'}`}>
-                    {message.text || (message.streaming ? <span className="thinking-dots"><i /><i /><i /></span> : '')}{message.streaming && message.text && <span className="stream-cursor" />}
+                    {message.text
+                      ? message.role === 'assistant'
+                        ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.text}</ReactMarkdown>
+                        : message.text
+                      : message.streaming ? <span className="thinking-dots"><i /><i /><i /></span> : ''}
+                    {message.streaming && message.text && <span className="stream-cursor" />}
                   </div>
                   {message.traces.length > 0 && <div className="trace-list">{message.traces.map((trace, index) => <details className={`trace-card ${trace.ok ? 'trace-ok' : 'trace-error'}`} key={`${message.id}-${trace.name}-${index}`}>
                     <summary><span className="trace-mark">{trace.executed === false ? '⊘' : trace.ok ? '✓' : '!'}</span><span>{trace.name.replaceAll('_', ' ')}</span><span className="trace-state">{trace.executed === false ? 'blocked' : trace.ok ? 'completed' : 'needs attention'}</span><span className="trace-chevron">⌄</span></summary>

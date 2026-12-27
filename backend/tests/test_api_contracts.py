@@ -46,6 +46,42 @@ def test_supabase_project_url_strips_rest_endpoint_suffix() -> None:
     assert settings.supabase_url == "https://project.supabase.co"
 
 
+def test_settings_accept_current_supabase_and_openai_environment_names(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("SUPABASE_KEY", raising=False)
+    monkeypatch.delenv("SUPABASE_SERVICE_ROLE_KEY", raising=False)
+    monkeypatch.delenv("GENIE_OPENAI_MODEL", raising=False)
+    monkeypatch.setenv("SUPABASE_URL", "https://project.supabase.co")
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "publishable-key")
+    monkeypatch.setenv("SUPABASE_SECRET_KEY", "secret-key")
+    monkeypatch.setenv("OPENAI_MODEL", "test-model")
+
+    settings = Settings(_env_file=None)
+
+    assert settings.supabase_key == "publishable-key"
+    assert settings.supabase_service_role_key == "secret-key"
+    assert settings.service_key == "secret-key"
+    assert settings.genie_openai_model == "test-model"
+
+
+def test_settings_preserve_legacy_environment_names(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("SUPABASE_PUBLISHABLE_KEY", raising=False)
+    monkeypatch.delenv("SUPABASE_SECRET_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_MODEL", raising=False)
+    monkeypatch.setenv("SUPABASE_KEY", "legacy-publishable-key")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "legacy-secret-key")
+    monkeypatch.setenv("GENIE_OPENAI_MODEL", "legacy-model")
+
+    settings = Settings(_env_file=None)
+
+    assert settings.supabase_key == "legacy-publishable-key"
+    assert settings.supabase_service_role_key == "legacy-secret-key"
+    assert settings.genie_openai_model == "legacy-model"
+
+
 def test_signup_rate_limit_returns_actionable_429(monkeypatch: pytest.MonkeyPatch) -> None:
     import services.auth_service as auth_service
 
